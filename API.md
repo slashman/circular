@@ -1,5 +1,6 @@
 # API reference
 
+- [Quick reference](#quick-reference)
 - [Getting an instance](#getting-an-instance)
 - [Registering types](#registering-types)
 - [Saving](#saving)
@@ -8,6 +9,50 @@
 - [Wire format](#wire-format)
 - [Limitations](#limitations)
 - [revivify/compat](#revivifycompat)
+
+## Quick reference
+
+```ts
+import circular, { Circular, CircularError, formatPath } from 'revivify'
+import { readLegacy, isLegacyDocument } from 'revivify/compat'
+```
+
+| Member | Signature | What it does |
+| ------ | --------- | ------------ |
+| `circular` | `Circular` | Shared instance; the default export |
+| `new Circular()` | `() => Circular` | An isolated type registry |
+| `.register` | `(Class, options?) => this` | Record how to save and rebuild a class |
+| `.registerAll` | `(Iterable<Class>) => this` | Register several, each tagged by its own name |
+| `.isRegistered` | `(Class \| string) => boolean` | Is this class or tag known? |
+| `.registeredTags` | `() => string[]` | Every registered tag; useful when debugging |
+| `.stringify` | `(value, options?) => string` | Serialize to JSON |
+| `.toDocument` | `(value, options?) => Document` | Serialize to a plain object instead of a string |
+| `.parse` | `<T>(json, ctx?, options?) => T` | Rebuild from JSON; `ctx` reaches every `revive` |
+| `.fromDocument` | `<T>(doc, ctx?, options?) => T` | Rebuild from an already-parsed document |
+| `.clear` | `() => this` | Forget every registered type |
+| `CircularError` | `extends Error` | Every failure; carries `.path` where applicable |
+| `formatPath` | `(path, root?) => string` | Render a graph path as `a.b[0].c` |
+| `readLegacy` | `(string \| object) => Document` | Convert one pre-1.0 document |
+| `isLegacyDocument` | `(parsed) => boolean` | Is this a pre-1.0 document? |
+
+**`register` options** — all optional:
+
+| Option | Type | Purpose |
+| ------ | ---- | ------- |
+| `name` | `string` | Wire tag. Defaults to `Class.name`; **pin it** if you minify |
+| `transients` | `string[]` | Fields never written |
+| `revive` | `(obj, ctx) => void` | Runs after the *whole* graph is rebuilt |
+| `construct` | `(raw) => obj` | Build the instance yourself; `raw` holds its primitive fields |
+| `prepare` | `(obj) => unknown` | Derived data, saved as `__serialData`. Runs **before** fields are read |
+
+**`stringify`/`toDocument` options:** `unregistered: 'throw' | 'plain'` (default `throw`),
+`onFunction: 'skip' | 'throw'` (default `skip`).
+
+**`parse`/`fromDocument` options:** `unknownType: 'throw' | 'plain'` (default `throw`).
+
+Things that surprise people: constructors do **not** run on load; a transient reads as
+`undefined` unless `revive` sets it; plain objects need no registration at all; private
+`#fields` cannot be saved. See [Limitations](#limitations).
 
 ## Getting an instance
 
