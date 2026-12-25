@@ -179,6 +179,36 @@ classes. It is a separate entry point, so projects that never had old files neve
 for it. The code changes are six mechanical edits — see
 [MIGRATION.md](./MIGRATION.md).
 
+## If 1.0 gives you trouble
+
+The ideas here have been running in shipped games since 2014, but the **engine is a
+fresh rewrite** and 1.0.0 is its first release. It is well covered — 64 tests, plus a
+real 32 MB save file verified object-for-object against the old implementation — but
+new code is new code, and the surface is still stabilising.
+
+If you hit something, [open an issue](https://github.com/slashman/circular/issues). A
+reproduction, or the document that fails to parse, is enormously helpful.
+
+Meanwhile the previous implementation is still there and still works:
+
+```bash
+npm install circular-functions@0.0.5
+```
+
+It is deprecated — it will print a notice pointing here — but it is not unpublished and
+will not be. Its source lives on the
+[`circular-legacy`](https://github.com/slashman/circular/tree/circular-legacy) branch,
+frozen at the 2022 release.
+
+Two things worth knowing if you fall back:
+
+- **Documents are not interchangeable.** revivify reads the old format through
+  `revivify/compat`, but `circular-functions` cannot read anything revivify writes. If
+  you have already saved in the new format, convert back before downgrading — or keep a
+  copy of the originals until you are confident.
+- **The APIs differ.** Going back means restoring the `_c` fields and `registerClass`
+  calls described in [MIGRATION.md](./MIGRATION.md).
+
 ## Contributing
 
 ```bash
