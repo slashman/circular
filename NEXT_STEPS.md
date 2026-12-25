@@ -7,44 +7,51 @@ with no memory of the sessions that produced it.
 
 | | |
 | --- | --- |
-| Library | **Committed and pushed.** Branch `revivify-1.0`, two commits, `origin` up to date |
-| `master` | Untouched, still `940916f` (circular-functions 0.0.5, 2022) |
-| npm | **Not published.** `revivify` is still free; `circular-functions` is still 0.0.5 and not deprecated |
+| npm | **Published.** [`revivify@1.0.0`](https://www.npmjs.com/package/revivify) is live and `latest` |
+| `circular-functions` | **Deprecated**, all four versions, pointing at revivify |
+| Library | Branch `revivify-1.0`, pushed to `origin` |
+| `master` | Untouched, still `940916f` — the branch is not merged |
 | Tests | `npm run verify` green — 64 tests, 37 packaging checks, both examples |
-| Emerald Woods | Migration committed to its own `revivify` branch, now well behind `master` |
+| Emerald Woods | Migration on its own `revivify` branch, 52+ commits behind `master` |
 
 The library is safe. Everything below is optional.
 
 ---
 
-## 1. Publish
+## 1. Release leftovers
 
-The only thing standing between the branch and a released package. Each step is
-outward-facing, so do them one at a time.
+Publishing is done. What remains is tidy-up:
 
-```bash
-cd ~/git/circular
-git checkout revivify-1.0
-npm publish                     # prepublishOnly runs the full verify
-```
+- **Merge `revivify-1.0` into `master`** — the branch is pushed but `master` still holds
+  the 2022 code.
+- **Rename the GitHub repo** to `revivify` (GitHub keeps redirects), then update
+  `repository` and `homepage` in `package.json`. They still point at `slashman/circular`.
+- **Revoke the publish token** if it is still live, and re-scope any replacement to just
+  `revivify` — the broad scope was only needed to create the package.
+- **Check your npm 2FA.** It was disabled during the 1.0.0 release and should be
+  re-enrolled.
 
-Then:
+### Publishing again: read this first
 
-```bash
-npm deprecate circular-functions@"*" \
-  "renamed to revivify - see https://github.com/slashman/circular"
-```
+Releasing 1.0.0 cost an hour, entirely on npm account plumbing. The cause is worth
+recording:
 
-That covers all four published versions without a new publish, and produces both an
-install-time warning and a banner on the npm page.
+**A security key cannot publish from the npm CLI.** npm 11.6.2 contains no WebAuthn code
+at all — `npm publish` only accepts a typed TOTP string via `--otp`. Meanwhile npm's web
+UI now offers security keys as the 2FA method. The two do not meet.
 
-Afterwards: rename the GitHub repo to `revivify` (GitHub keeps redirects), update
-`repository` and `homepage` in `package.json`, and merge `revivify-1.0` into `master`.
+The supported bridge is the one named in npm's own 403: a **granular access token with
+"bypass 2FA" enabled**. Create it on npmjs.com, put it in `~/.npmrc` as
+`//registry.npmjs.org/:_authToken=`, and publish normally. For a brand-new package the
+token must be scoped to **all packages**, since a package-scoped token cannot create one
+that does not exist yet.
 
-**No compatibility shim package.** One was built and deleted — `npm deprecate` already
-does the job.
+Things that do **not** work, all tried: `npm login` (a web session token does not satisfy
+the write requirement), setting 2FA to `auth-only`, and disabling 2FA entirely — npm
+requires 2FA-or-token for publishing regardless of account setting.
 
----
+Also: a brand-new package first appears on the registry as a `0.0.0-stage` placeholder
+while npm processes it. That is normal; it resolved in about 60 seconds.
 
 ## 2. Emerald Woods (optional, and getting harder)
 
@@ -149,6 +156,9 @@ It did **not** cover these — play them to fill the gaps, most valuable first:
 - **Emerald Woods** typechecked and built against the migration; a simulated
   `loadIntoGame` restored every type with correct counts and 26,185 `__serialData`
   carriers
+- **The published package**, installed clean from the registry into an empty project:
+  ESM and CJS entries, named exports, prototype restoration, cycles, transients,
+  revivers, `Map`/`Set`/`Date`, the `./compat` subpath, and all four type declarations
 
 Never verified: the game actually **running** on revivify. That exercises the five
 `prepare` hooks and the real revivers against `ItemsStore` / `racesStore` /
