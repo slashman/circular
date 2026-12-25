@@ -11,9 +11,10 @@ Everything here runs. The finished version is in
 2. [Saving the graph](#2-saving-the-graph)
 3. [Fields that must not be saved](#3-fields-that-must-not-be-saved)
 4. [Rebuilding them on load](#4-rebuilding-them-on-load)
-5. [Constructors that need arguments](#5-constructors-that-need-arguments)
-6. [Maps, Sets, Dates and friends](#6-maps-sets-dates-and-friends)
-7. [Keeping saves loadable as your code changes](#7-keeping-saves-loadable-as-your-code-changes)
+5. [Saving something other than the field itself](#5-saving-something-other-than-the-field-itself)
+6. [Constructors that need arguments](#6-constructors-that-need-arguments)
+7. [Maps, Sets, Dates and friends](#7-maps-sets-dates-and-friends)
+8. [Keeping saves loadable as your code changes](#8-keeping-saves-loadable-as-your-code-changes)
 
 ---
 
@@ -204,7 +205,69 @@ circular.register(Player, {
 })
 ```
 
-## 5. Constructors that need arguments
+## 5. Saving something other than the field itself
+
+`transients` drops a field and `revive` puts it back. But sometimes what you need on
+load can't be derived from the rest of the object — you have to save *something*, just
+not the field as it stands.
+
+A level holds a grid of tile objects, each one a shared definition from a store.
+Serializing them writes thousands of copies of a handful of definitions; serializing
+nothing leaves you unable to rebuild the grid at all.
+
+`prepare` computes what actually goes on disk. Its return value is stored as the
+instance's `__serialData` field, and a `revive` hook reads it back:
+
+```js
+class Level {
+  constructor() {
+    this.map = [] // rows of Tile objects, shared from the Tiles store
+  }
+}
+
+circular.register(Level, {
+  transients: ['map'],
+  prepare: (level) => ({
+    cellIds: level.map.map((row) => row.map((tile) => tile.id)),
+  }),
+  revive(level) {
+    level.map = level.__serialData.cellIds.map((row) =>
+      row.map((id) => Tiles.get(id)),
+    )
+    delete level.__serialData
+  },
+})
+```
+
+A grid of thousands of tile objects becomes a grid of short ids. Deleting
+`__serialData` at the end of `revive` is the usual tidy-up — nothing requires it, but
+it keeps the restored object clean.
+
+Reach for `prepare` when the saved form differs from the live form. If a field is
+simply rebuildable from scratch — a sprite, a socket — `transients` plus `revive` is
+enough on its own.
+
+### The hook runs before the fields are read
+
+`prepare` is called *before* the instance's own fields are collected. That means a hook
+which assigns fields as a side effect has those saved too:
+
+```js
+circular.register(Level, {
+  transients: ['items'],
+  prepare(level) {
+    // Assigned here, and still captured in this same save.
+    level.itemsByPosition = Object.fromEntries(level.items)
+    return { count: level.items.size }
+  },
+})
+```
+
+The ordering is deliberate, and worth knowing if you write a hook this way: were
+`prepare` to run *after* the fields were read, `itemsByPosition` would be silently
+missing from the first save and stale in every later one.
+
+## 6. Constructors that need arguments
 
 By default the constructor is **not** called. Instances are created from the prototype
 and their saved fields are assigned directly. This is deliberate:
@@ -254,7 +317,7 @@ The remaining fields are assigned afterwards, so anything the constructor sets i
 overwritten by the saved values — and cycles still resolve correctly, because the
 instance exists before its references are filled in.
 
-## 6. Maps, Sets, Dates and friends
+## 7. Maps, Sets, Dates and friends
 
 These survive a round trip as themselves, including when they take part in cycles:
 
@@ -288,7 +351,7 @@ const loaded = circular.parse(circular.stringify({ player, byOwner }))
 ;[...loaded.byOwner.keys()][0] === loaded.player // true
 ```
 
-## 7. Keeping saves loadable as your code changes
+## 8. Keeping saves loadable as your code changes
 
 The tag written into the file is the class name. Rename `Player` to `Hero` and every
 existing save stops loading, with an error naming the tag it couldn't find and how to

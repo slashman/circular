@@ -1,0 +1,113 @@
+# Working on revivify
+
+Notes for anyone — human or agent — changing this codebase. The invariants below are
+not visible from reading a single file, and breaking one tends to cause **silent data
+loss** rather than a failing build.
+
+User-facing documentation lives in [README.md](./README.md),
+[TUTORIAL.md](./TUTORIAL.md), [API.md](./API.md) and [MIGRATION.md](./MIGRATION.md).
+Current state and open work are in [NEXT_STEPS.md](./NEXT_STEPS.md).
+
+## Commands
+
+```bash
+npm run verify      # typecheck + tests + build + packaging checks + examples
+npm test            # vitest
+npm run typecheck
+npm run build       # tsup, then scripts/cjs-interop.mjs
+npm run dev         # tsup --watch, for iterating against a linked consumer
+```
+
+`npm run verify` is the gate. Nothing lands without it green.
+
+## Layout
+
+| File | Responsibility |
+| ---- | -------------- |
+| `src/circular.ts` | The `Circular` class — the whole public API |
+| `src/registry.ts` | Type registry: constructor and tag lookup |
+| `src/serialize.ts` | Graph → `Document` |
+| `src/deserialize.ts` | `Document` → graph |
+| `src/format.ts` | Wire format constants and types |
+| `src/builtins.ts` | Typed-array support |
+| `src/errors.ts` | `CircularError` and path formatting |
+| `src/compat.ts` | **Separate entry point.** Pre-1.0 reader; see below |
+| `scripts/verify-dist.mjs` | Packaging checks the unit tests structurally cannot do |
+| `scripts/cjs-interop.mjs` | Post-build step; see below |
+| `scripts/validate-legacy-save.mjs` | Validates compat against a real pre-1.0 save |
+
+## Invariants
+
+**Never write to user objects.** This is the central promise of 1.0. Identity lives in
+an internal `Map` keyed by object reference, created per serialization. The pre-1.0
+library wrote a `_c` field onto every object; reintroducing anything like that undoes
+the main reason this version exists.
+
+**`prepare` runs before fields are captured.** In `serialize.ts`, `def.prepare(object)`
+is called *before* `Object.keys(object)`. Hooks are allowed to assign fields as a side
+effect, and those must be saved too. Running it afterwards silently drops them — the
+first save loses the data, later saves write stale copies. This was a real bug; see
+`test/prepare.test.ts`.
+
+**Revivers run after the entire graph is rebuilt**, in document order, never during
+construction. Hooks are documented as being able to read across the graph, so they must
+not see half-populated references.
+
+**Reserve the id before recursing.** `idFor` in `serialize.ts` and `instantiate` in
+`deserialize.ts` both record an object *before* walking into it. That is what makes
+cycles terminate. Any new container type must follow the same shape: create the shell,
+register it, then fill.
+
+**Core must never import `compat.ts`.** It is a separate build entry so it tree-shakes
+away for anyone without pre-1.0 files. `verify-dist.mjs` asserts the legacy reader is
+absent from the main bundle. `circular.ts` may *mention* `readLegacy` in an error
+string — that is deliberate, and the only link.
+
+**The CJS entry returns the shared instance, not a namespace.** `scripts/cjs-interop.mjs`
+rewrites `module.exports` after the build so `const circular = require('revivify')`
+works. Without it, `.stringify` is `undefined` — a confusing runtime failure that unit
+tests importing from `src/` cannot catch. If the build output changes shape, that script
+fails loudly rather than silently skipping.
+
+**Wire tags default to `Class.name`, which minifiers rewrite.** Anything persisted
+should pass `{ name: '...' }`. Keep this prominent in the docs; it silently breaks save
+files in production builds only.
+
+**Constructors do not run on load.** Instances come from
+`Object.create(Class.prototype)` unless a `construct` hook is supplied, so classes with
+required arguments work and defaults cannot overwrite saved state.
+
+## Wire format
+
+Documents are `{ v: 1, root, refs }`. Every object, array, `Map`, `Set` and other
+reference-identity value is hoisted into `refs` under a numeric id; everything pointing
+at one stores a slot instead. Slots are JSON primitives or short array sentinels
+(`[0, id]` reference, `[1]` undefined, `[2, "…"]` bigint, `[3, "NaN"]` special number).
+
+User arrays always live in `refs`, which is why an inline array in a slot position is
+unambiguously a sentinel and no key escaping is needed. Preserve that property.
+
+Ids are assigned in traversal order, so **output is deterministic** — the same graph
+produces the same bytes. There are tests asserting this; don't introduce iteration over
+unordered structures.
+
+Bumping `v` means writing a reader for the old version, the way `compat.ts` reads v0.
+
+## Testing
+
+Tests import from `src/`, so they cannot catch packaging problems. That is what
+`scripts/verify-dist.mjs` is for — `exports` map, the `./compat` subpath, types,
+CJS interop, and that the legacy API is absent. Both layers matter.
+
+`test/fixtures/v0-save.json` was generated by the **real circular-functions 0.0.5
+release**, not by a reimplementation. Don't regenerate it from current code.
+
+When adding a feature, prefer a test that would have caught the bug you're fixing over
+one that merely exercises the happy path. The `prepare` ordering bug existed because
+every synthetic test used hooks without side effects; only a real game model surfaced it.
+
+## Style
+
+Match the surrounding code: no semicolons, single quotes, 2-space indent, 90-column
+comments. Comments explain *why*, not *what* — the existing ones are a good guide.
+Errors should name the fix, not just the failure.

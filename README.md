@@ -183,10 +183,11 @@ for it. The code changes are six mechanical edits — see
 
 ```bash
 npm install
-npm test          # vitest
-npm run typecheck
-npm run build
+npm run verify    # typecheck + tests + build + packaging checks + examples
 ```
+
+[AGENTS.md](./AGENTS.md) covers the layout and the invariants that aren't obvious from
+reading one file.
 
 ## License
 
