@@ -1,25 +1,82 @@
 {
-  "name": "circular-functions",
-  "version": "0.0.5",
-  "description": "Serializes and deserializes complex JavaScript objects with cyclic references, including restoring fully functional function objects.",
-  "main": "circular.js",
+  "name": "revivify",
+  "version": "1.0.0",
+  "description": "Serialize and restore whole JavaScript object graphs \u2014 cyclic references, real class instances, transient fields and reviver hooks. Your objects come back with their behavior intact.",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./compat": {
+      "types": "./dist/compat.d.ts",
+      "import": "./dist/compat.js",
+      "require": "./dist/compat.cjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "unpkg": "./dist/revivify.global.js",
+  "jsdelivr": "./dist/revivify.global.js",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "TUTORIAL.md",
+    "API.md",
+    "MIGRATION.md",
+    "LICENSE.md"
+  ],
   "scripts": {
-    "test": "node test"
+    "build": "tsup && node scripts/cjs-interop.mjs",
+    "dev": "tsup --watch --onSuccess \"node scripts/cjs-interop.mjs\"",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "coverage": "vitest run --coverage",
+    "verify:dist": "node scripts/verify-dist.mjs",
+    "examples": "node examples/save-game/index.js && node examples/undo-redo/index.js",
+    "verify": "npm run typecheck && npm run test && npm run build && npm run verify:dist && npm run examples",
+    "prepublishOnly": "npm run verify"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/slashman/circular.git"
+    "url": "git+https://github.com/slashman/circular.git"
   },
   "keywords": [
-    "circular",
-    "reference",
+    "serialization",
+    "deserialize",
+    "object-graph",
+    "circular-references",
+    "cyclic",
+    "class-instances",
+    "prototype",
+    "revive",
+    "rehydrate",
+    "save-game",
+    "state-persistence",
+    "snapshot",
+    "json",
     "stringify",
-    "circular"
+    "typescript"
   ],
   "author": "Santiago Zapata <slash@slashware.net> (http://slashie.net)",
-  "license": "ISC",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/slashman/circular/issues"
   },
-  "homepage": "https://github.com/slashman/circular"
+  "homepage": "https://github.com/slashman/circular#readme",
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "@vitest/coverage-v8": "^3.2.4",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
 }

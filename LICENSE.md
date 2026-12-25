@@ -1,8 +1,9 @@
-CircularJS - JavaScript Circular Object References Serialization
+revivify (formerly CircularJS / circular-functions)
+JavaScript object graph serialization with live class instances
 
 The MIT License (MIT)
 
-Copyright (c) 2014 Santiago Zapata
+Copyright (c) 2014-2026 Santiago Zapata
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
