@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>revivify in the browser</title>
+    <style>
+      body {
+        font: 15px/1.6 system-ui, sans-serif;
+        max-width: 46rem;
+        margin: 3rem auto;
+        padding: 0 1rem;
+        color: #1a1a1a;
+        background: #fff;
+      }
+      @media (prefers-color-scheme: dark) {
+        body { color: #e8e8e8; background: #16181c; }
+        pre { background: #22252b !important; }
+      }
+      pre {
+        background: #f3f4f6;
+        padding: 1rem;
+        border-radius: 6px;
+        overflow-x: auto;
+      }
+      .ok { color: #16a34a; }
+      .fail { color: #dc2626; }
+    </style>
+  </head>
+  <body>
+    <h1>revivify in the browser</h1>
+    <p>
+      Persisting a graph with cycles to <code>localStorage</code> and loading it back
+      with its class instances intact. Open the console for the same output.
+    </p>
+    <p>
+      Run <code>npm run build</code> first, then open this file. It loads the ESM build
+      directly — no bundler involved.
+    </p>
+    <pre id="out">running…</pre>
+
+    <script type="module">
+      import { Circular } from '../../dist/index.js'
+
+      class Level {
+        constructor(name) {
+          this.name = name
+          this.occupants = []
+        }
+      }
+
+      class Player {
+        constructor(name) {
+          this.name = name
+          this.currentLevel = null
+          this.sprite = null
+        }
+        greet() {
+          return `Hi, I'm ${this.name}`
+        }
+      }
+
+      const circular = new Circular()
+      circular.register(Level)
+      circular.register(Player, {
+        transients: ['sprite'],
+        revive: (p) => {
+          p.sprite = `${p.name.toLowerCase()}.png`
+        },
+      })
+
+      const lines = []
+      const log = (message) => {
+        lines.push(message)
+        console.log(message)
+      }
+      const check = (label, ok) =>
+        log(`${ok ? '✓' : '✗'} ${label}`) || ok
+
+      // Build a cyclic graph.
+      const level = new Level('Cavern')
+      const player = new Player('Slash')
+      player.currentLevel = level
+      level.occupants.push(player)
+
+      localStorage.setItem('save', circular.stringify(player))
+      log(`saved ${localStorage.getItem('save').length} bytes to localStorage`)
+
+      const loaded = circular.parse(localStorage.getItem('save'))
+      log(loaded.greet())
+
+      const results = [
+        check('restored as a Player', loaded instanceof Player),
+        check('methods work', loaded.greet() === "Hi, I'm Slash"),
+        check('level restored', loaded.currentLevel instanceof Level),
+        check('cycle intact', loaded.currentLevel.occupants[0] === loaded),
+        check('transient rebuilt by reviver', loaded.sprite === 'slash.png'),
+      ]
+
+      const allOk = results.every(Boolean)
+      const out = document.getElementById('out')
+      out.textContent = lines.join('\n')
+      out.className = allOk ? 'ok' : 'fail'
+    </script>
+  </body>
+</html>
